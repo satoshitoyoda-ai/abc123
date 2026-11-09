@@ -15,6 +15,11 @@ No accounts, ads, analytics or network calls. Name, photo and progress stay in t
 ## Updating
 After changing files, bump `VERSION` in `sw.js` so devices pick up the new version (open the app twice).
 
+## What's new in v0.4
+- **Practice letters** (set in the parent panel): they get their own 🎯 game (say it, tap every one, find it, picture to letter, then write), come first in the daily lesson, and appear more often in the other letter games. Wrong choices are look-alike capitals.
+- Letter activities are English only. Number activities stay bilingual.
+- First sound no longer offers C, K and Q against each other.
+
 ## What's new in v0.3
 - 4 new games: **First sound** (which picture starts with this letter), **Spell it** (put letters in order; the child's own name from level 2), **Number match** (numeral → dots / ten-frames, up to 20), **Which is more?** (and "fewer" at level 3).
 - **Levels** for every scored game. 3 first-try rounds in a row → up one; 2 rounds in a row needing help → down one. The child never sees levels or scores.

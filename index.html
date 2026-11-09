@@ -220,6 +220,11 @@ const WORDS = {
 // Lesson order (plan §4-3): the child's name letters first (built from the on-device name), then letters whose name holds their sound, then the rest.
 const BASE_ORDER = 'BTPKMSDCFGHJLNORUVWZAEIQXY'.split('');
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+// Capitals that are easy to mix up. Used as the wrong choices when a letter is being practiced.
+const LOOKALIKE = { A: 'HVK', B: 'DPR', C: 'GOQ', D: 'OBP', E: 'FLB', F: 'EPT', G: 'CQO', H: 'NAK', I: 'LTJ', J: 'ILU', K: 'XRH', L: 'ITE', M: 'NWH',
+  N: 'MHZ', O: 'QCD', P: 'RBF', Q: 'OGC', R: 'PBK', S: 'ZCG', T: 'IFY', U: 'VJO', V: 'UYW', W: 'MVN', X: 'KYZ', Y: 'VXT', Z: 'NSL' };
+// C, K and Q all open with the same sound, so they must never compete in a first-sound question.
+const startKey = L => 'CKQ'.includes(L) ? 'k' : WORDS[L][3];
 const item = L => ({ L, en: WORDS[L][0], ja: WORDS[L][1], emoji: WORDS[L][2], snd: WORDS[L][3] });
 const forLine = it => it.L === 'X' ? 'X is in fox!' : `${it.L} is for ${it.en}!${it.L === 'D' ? ' Like Toshi!' : ''}`;
 const EN_NUM = ['zero','one','two','three','four','five','six','seven','eight','nine','ten',
@@ -237,7 +242,7 @@ const MASTERY_DAYS = 3;   // correct on 3 separate days = mastered
 const KEY = 'abc123-v1';
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
-const state = Object.assign({ letters: {}, numbers: {}, sessions: {}, secs: {}, lessonDone: {}, levels: {}, log: [], photo: null, name: '', limit: 20 }, load());
+const state = Object.assign({ letters: {}, numbers: {}, sessions: {}, secs: {}, lessonDone: {}, levels: {}, log: [], photo: null, name: '', limit: 20, focus: ['E', 'H', 'I', 'J'] }, load());
 // The child's name lives only on the device (set in the parent panel) — never in the published code.
 const kid = () => state.name || 'friend';
 const buildOrder = () => { const own = [...new Set(state.name.toUpperCase().replace(/[^A-Z]/g, '').split(''))]; return [...own, ...BASE_ORDER.filter(L => !own.includes(L))]; };
@@ -247,6 +252,8 @@ function rec(bucket, key) { return state[bucket][key] || (state[bucket][key] = {
 function markCorrect(bucket, key) { const r = rec(bucket, key); r.tries++; if (!r.days.includes(today())) r.days.push(today()); save(); }
 function markMiss(bucket, key) { const r = rec(bucket, key); r.tries++; r.misses++; save(); }
 const mastered = (bucket, key) => (state[bucket][key]?.days.length || 0) >= MASTERY_DAYS;
+// Letters being practiced extra right now (chosen in the parent panel).
+const focusLetters = () => state.focus.filter(L => WORDS[L]);
 const knownLetters = () => { const s = ORDER.filter(L => state.letters[L]); return s.length >= 3 ? s : ORDER.slice(0, 5); };
 if ('storage' in navigator && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -442,29 +449,33 @@ function startScreen() {
 
 let lesson = null;
 function startLesson() {
-  const target = item(ORDER.find(L => !mastered('letters', L)) || pick(ORDER));
+  // The practice letter with the fewest tries is today's new card; the others come back as "find it" rounds.
+  const fl = shuffle(focusLetters()).sort((a, b) => (state.letters[a]?.tries || 0) - (state.letters[b]?.tries || 0));
+  const target = item(fl[0] || ORDER.find(L => !mastered('letters', L)) || pick(ORDER));
   const seen = ORDER.filter(L => L !== target.L && state.letters[L]);
-  lesson = { target, review: seen.length ? item(pick(seen)) : null, number: 3 };
+  lesson = { target, reviews: fl.length ? fl.slice(1).map(item) : seen.length ? [item(pick(seen))] : [], number: 3 };
   state.sessions[today()] = (state.sessions[today()] || 0) + 1; save();
   render(`${toshi()}<div class="word">Hi, ${kid()}!<span class="ja">こんにちは！</span></div><div class="say"></div>
     <button class="btn go" id="next">🐾</button>`, { ear: () => run(), petToshi: true });
   const run = async () => { react('happy'); sfx.bark(); await seq([`Hey hey, ${kid()}! It's me, your buddy Toshi! Are you ready? Let's go!`, 'en', 'excited'], ['いっしょに あそぼう！', 'ja', 'excited']); };
-  $('#next').onclick = () => { sfx.tap(); letterCard(lesson.target, () => findIt(lesson.target, () => lesson.review ? findIt(lesson.review, choose) : choose())); };
+  const nextReview = () => lesson.reviews.length ? findIt(lesson.reviews.shift(), nextReview) : choose();
+  $('#next').onclick = () => { sfx.tap(); letterCard(lesson.target, () => findIt(lesson.target, nextReview)); };
   run();
 }
 
 function letterCard(it, next) {
   render(`<div class="big-letter" id="letter">${it.L}</div>${letterArt(it)}
-    <div class="word">${it.en}<span class="ja">${it.ja}</span></div><div class="say"></div>
+    <div class="word">${it.en}</div><div class="say"></div>
     <button class="btn go" id="next">🐾</button>`, { ear: () => run() });
-  const run = () => seq([`${it.L}!`, 'en', 'excited'], [`${it.L} says... ${it.snd}!`, 'en', 'slow'], [forLine(it), 'en', 'sing'], [it.ja, 'ja', 'normal']);
+  const run = () => seq([`${it.L}!`, 'en', 'excited'], [`${it.L} says... ${it.snd}!`, 'en', 'slow'], [forLine(it), 'en', 'sing']);
   $('#letter').onclick = () => { const b = $('#letter'); b.classList.remove('boing'); void b.offsetWidth; b.classList.add('boing'); sfx.boing(); hush(); seq([`${it.L}! ${it.snd}!`, 'en', 'excited']); };
   $('#next').onclick = () => { sfx.tap(); next(); };
   run();
 }
 
 function findIt(it, next, pool) {
-  const others = shuffle((pool || 'CEFHKMORSTUVWXZ'.split('')).filter(c => c !== it.L)).slice(0, lvl('find'));   // 2, 3 or 4 choices
+  const near = state.focus.includes(it.L) ? shuffle(LOOKALIKE[it.L].split('')) : [];
+  const others = [...new Set([...near, ...shuffle((pool || 'CEFHKMORSTUVWXZ'.split('')).filter(c => c !== it.L))])].slice(0, lvl('find'));   // 2, 3 or 4 choices
   const opts = shuffle([it.L, ...others]);
   let misses = 0, finished = false;
   render(`${toshi('small')}<div class="row">${opts.map(c => `<button class="btn choice" data-c="${c}">${c}</button>`).join('')}</div>
@@ -502,10 +513,10 @@ function choose() {
 function bridge() {
   const t = lesson.target, n = lesson.number;
   render(`${toshi('small')}<div style="display:flex;flex-direction:column;gap:14px;font-size:min(8vw,44px);font-weight:800">
-      <div>${t.L} — ${t.en} <span style="color:var(--soft)">— ${t.ja}</span></div>
+      <div>${t.L} — ${t.en}</div>
       <div>${n} — ${EN_NUM[n]} <span style="color:var(--soft)">— ${JA_NUM[n]}</span></div>
     </div><div class="say"></div><button class="btn go" id="next">🐾</button>`, { ear: () => run() });
-  const run = () => seq([`${t.L}! ${t.en}!`, 'en', 'sing'], [t.ja, 'ja'], [`${EN_NUM[n]}!`, 'en', 'sing'], [JA_NUM[n], 'ja']);
+  const run = () => seq([`${t.L}! ${t.en}!`, 'en', 'sing'], [`${EN_NUM[n]}!`, 'en', 'sing'], [JA_NUM[n], 'ja']);
   $('#next').onclick = () => { sfx.tap(); mission(); };
   run();
 }
@@ -513,8 +524,7 @@ function bridge() {
 function mission() {
   const t = lesson.target;
   render(`${toshi()}<div class="word">🏠 🔎 ${t.L}?</div><div class="say"></div><button class="btn go" id="next">🐾</button>`, { ear: () => run() });
-  const run = () => seq([`Secret mission! Find something at home that starts with ${t.L}... like ${t.en}!`, 'en', 'excited'],
-                        [`おうちで ${t.L} ではじまるもの、さがしてみてね！`, 'ja']);
+  const run = () => seq([`Secret mission! Find something at home that starts with ${t.L}... like ${t.en}!`, 'en', 'excited']);
   $('#next').onclick = () => { sfx.tap(); lessonDone(); };
   run();
 }
@@ -531,12 +541,13 @@ function lessonDone() {
 
 // ================= playground (free play after the lesson) =================
 const GAMES = [
-  { id: 'abc',   emoji: '🔤', en: 'ABC',          ja: 'エービーシー', run: () => abcExplorer() },
-  { id: 'pop',   emoji: '🎈', en: 'Pop!',         ja: 'ふうせん',     run: () => balloons() },
-  { id: 'write', emoji: '✏️', en: 'Write',        ja: 'かいてみよう', run: () => trace() },
-  { id: 'find',  emoji: '🔍', en: 'Find it',      ja: 'みつけて',     run: () => findRound(3) },
-  { id: 'sound', emoji: '👂', en: 'First sound',  ja: 'はじめのおと', run: () => firstSound(4) },
-  { id: 'puzzle',emoji: '🧩', en: 'Spell it',     ja: 'ならべよう',   run: () => puzzle(2) },
+  { id: 'focus', emoji: '🎯', get en() { return focusLetters().join(' '); }, ja: '', run: () => focusGame() },
+  { id: 'abc',   emoji: '🔤', en: 'ABC',          ja: '', run: () => abcExplorer() },
+  { id: 'pop',   emoji: '🎈', en: 'Pop!',         ja: '',     run: () => balloons() },
+  { id: 'write', emoji: '✏️', en: 'Write',        ja: '', run: () => trace() },
+  { id: 'find',  emoji: '🔍', en: 'Find it',      ja: '',     run: () => findRound(3) },
+  { id: 'sound', emoji: '👂', en: 'First sound',  ja: '', run: () => firstSound(4) },
+  { id: 'puzzle',emoji: '🧩', en: 'Spell it',     ja: '',   run: () => puzzle(2) },
   { id: 'count', emoji: '🍎', en: 'How many?',    ja: 'いくつ？',     run: () => howMany(3, playground) },
   { id: 'feed',  emoji: '🦴', en: 'Feed Toshi',   ja: 'ごはん',       run: () => feedToshi(3) },
   { id: 'look',  emoji: '👀', en: 'Quick look',   ja: 'パッとみて',   run: () => quickLook(4) },
@@ -547,8 +558,8 @@ const GAMES = [
 ];
 function playground(greet) {
   if (overLimit()) return sleepy();
-  render(`${toshi('small')}<div class="grid">${GAMES.map((g, i) =>
-      `<button class="tile ${i % 3 === 1 ? 'yellow' : ''}" data-g="${g.id}"><span class="emoji">${g.emoji}</span>${g.en}<small>${g.ja}</small></button>`).join('')}
+  render(`${toshi('small')}<div class="grid">${GAMES.filter(g => g.id !== 'focus' || focusLetters().length).map((g, i) =>
+      `<button class="tile ${i % 3 === 1 ? 'yellow' : ''}" data-g="${g.id}"><span class="emoji">${g.emoji}</span>${g.en}${g.ja ? `<small>${g.ja}</small>` : ''}</button>`).join('')}
     </div><div class="say"></div>`, { ear: () => ask(), petToshi: true });
   const ask = () => seq([greet ? `Welcome back, ${kid()}! What do you want to play?` : 'What do you want to play next?', 'en', 'excited']);
   app.querySelectorAll('.tile').forEach(b => b.onclick = () => { sfx.tap(); GAMES.find(g => g.id === b.dataset.g).run(); });
@@ -562,9 +573,93 @@ function sleepy() {
   seq(["Yawn... Toshi is sleepy. Let's play again tomorrow!", 'en', 'calm'], ['またあしたね。', 'ja', 'calm']);
 }
 
+// ---- Practice letters: a short mixed round on the letters he is stuck on, then write two of them ----
+function focusGame() {
+  const fl = shuffle(focusLetters());
+  if (!fl.length) return playground();
+  const kinds = ['say', 'tap', 'find', 'pic', 'find', 'pic', 'say', 'tap'];
+  let i = 0;
+  const next = () => {
+    if (i >= kinds.length) return trace(0, fl.slice(0, 2));
+    const it = item(fl[i % fl.length]), k = kinds[i++];
+    if (k === 'say') sayIt(it, next);
+    else if (k === 'tap') tapAll(it, next);
+    else if (k === 'pic' && it.L !== 'X') letterForPicture(it, next);   // X is "fox", which doesn't start with X
+    else findIt(it, next);
+  };
+  next();
+}
+
+// Say it: he names the letter out loud first, then the tap gives the answer. Not scored.
+function sayIt(it, next) {
+  render(`${toshi('small')}<div class="big-letter" id="letter">${it.L}</div><div id="art"></div><div class="say"></div>
+    <button class="btn go" id="next">🐾</button>`, { ear: () => ask(), home: true });
+  const ask = () => seq(['What letter is this? Say it out loud!', 'en', 'excited']);
+  let shown = false;
+  $('#next').onclick = () => {
+    if (shown) { sfx.tap(); return next(); }
+    shown = true; sfx.boing(); react('happy'); logPlay('focus', `Say ${it.L}`, -1);
+    $('#art').innerHTML = letterArt(it) + `<div class="word">${it.en}</div>`;
+    hush(); seq([`${it.L}!`, 'en', 'excited'], [`${it.L} says ${it.snd}!`, 'en', 'slow'], [forLine(it), 'en', 'sing']);
+  };
+  ask();
+}
+
+// Tap every one: three of the letter hidden among its look-alikes.
+function tapAll(it, next) {
+  const cells = shuffle([it.L, it.L, it.L, ...LOOKALIKE[it.L].split('')]);
+  let left = 3, misses = 0, finished = false;
+  render(`${toshi('small')}<div class="row" style="max-width:min(92vw,520px)">${cells.map(c => `<button class="btn choice sm" data-c="${c}">${c}</button>`).join('')}</div>
+    <div class="say"></div>`, { ear: () => ask(), home: true });
+  const ask = () => seq([`Tap every ${it.L}!`, 'en', 'excited']);
+  app.querySelectorAll('.choice').forEach(b => b.onclick = async () => {
+    if (finished || b.classList.contains('good') || b.classList.contains('dim')) return;
+    const c = b.dataset.c;
+    if (c === it.L) {
+      b.classList.add('good'); left--; sfx.count(3 - left);
+      if (left > 0) { hush(); say(`${it.L}!`, 'en', 'excited'); return; }
+      finished = true; celebrate();
+      if (misses === 0) markCorrect('letters', it.L);
+      logPlay('focus', `Tap every ${it.L}`, Math.min(misses, 2));
+      const ok = await seq([`You found every ${it.L}! ${praise()}`, 'en', 'excited']);
+      if (ok) setTimeout(next, 300);
+    } else {
+      misses++; markMiss('letters', it.L); b.classList.add('dim', 'shake'); sfx.soft(); react('think');
+      if (misses >= 2) app.querySelectorAll(`[data-c="${it.L}"]:not(.good)`).forEach(x => x.classList.add('glow'));
+      hush(); say(`That's ${c}. Look for ${it.L}!`, 'en', 'calm');
+    }
+  });
+  ask();
+}
+
+// Picture to letter: "egg starts with...?" among look-alikes. The word stays off the screen so he has to think of the letter.
+function letterForPicture(it, next) {
+  const opts = shuffle([it.L, ...shuffle(LOOKALIKE[it.L].split('')).slice(0, 2)]);
+  let misses = 0, finished = false;
+  render(`${letterArt(it)}<div class="row">${opts.map(c => `<button class="btn choice" data-c="${c}">${c}</button>`).join('')}</div>
+    <div class="say"></div>`, { ear: () => ask(), home: true });
+  const ask = () => seq([`${it.en}. ${it.snd}... ${it.en}! Which letter does it start with?`, 'en', 'excited']);
+  app.querySelectorAll('.choice').forEach(b => b.onclick = async () => {
+    if (finished || b.classList.contains('dim')) return;
+    const c = b.dataset.c;
+    if (c === it.L) {
+      finished = true; b.classList.add('good'); celebrate();
+      if (misses === 0) markCorrect('letters', it.L);
+      logPlay('focus', `${it.en} starts with ${it.L}`, Math.min(misses, 2));
+      const ok = await seq([`Yes! ${forLine(it)}`, 'en', 'excited']);
+      if (ok) setTimeout(next, 300);
+    } else {
+      misses++; markMiss('letters', it.L); b.classList.add('dim', 'shake'); sfx.soft(); react('think');
+      if (misses >= 2) app.querySelector(`[data-c="${it.L}"]`).classList.add('glow');
+      hush(); say(`That's ${c}. Listen: ${it.snd}... ${it.en}.`, 'en', 'calm');
+    }
+  });
+  ask();
+}
+
 // ---- Find it (free-play version) ----
 function findRound(rounds) {
-  const pool = knownLetters();
+  const pool = [...knownLetters(), ...focusLetters(), ...focusLetters()];   // practice letters come up more often
   let i = 0;
   const next = () => (i++ < rounds ? findIt(item(pick(pool)), next, ABC.filter(c => !'BDPQ'.includes(c) || pool.includes(c))) : playground());
   next();
@@ -708,12 +803,12 @@ function quickLook(rounds, round = 0, last = 0) {
 
 // ---- Balloon pop: pop the target letter ----
 function balloons() {
-  const pool = knownLetters(), target = pick(pool);
+  const pool = knownLetters(), fl = focusLetters(), target = fl.length && Math.random() < 0.5 ? pick(fl) : pick(pool);
   const colors = ['#FFC93C', '#FF8FA3', '#8FD3FF', '#9BE59B', '#C9A7FF', '#FFB36B'];
   const lv = lvl('pop'), need = [3, 4, 5][lv - 1], slow = [12, 9, 7][lv - 1], share = [0.6, 0.45, 0.3][lv - 1];
   let hits = 0, done = false, wrong = 0;
   const letterFor = () => Math.random() < share ? target : pick(ABC.filter(c => c !== target && !'BDPQ'.includes(c)));
-  render(`<div class="word">🎈 ${target}<span class="ja">${WORDS[target][1]}</span></div><div class="sky" id="sky"></div><div class="say"></div>`,
+  render(`<div class="word">🎈 ${target}</div><div class="sky" id="sky"></div><div class="say"></div>`,
     { ear: () => ask(), home: true });
   const sky = $('#sky');
   for (let i = 0; i < 6; i++) {
@@ -730,7 +825,7 @@ function balloons() {
         if (hits >= need) {
           done = true; confetti(); sfx.yay();
           logPlay('pop', `Pop ${need} ${target} balloons`, wrong === 0 ? 0 : wrong <= 2 ? 1 : 2, `${wrong} wrong taps`);
-          const ok = await seq([`Pop pop pop! You found all the ${target}s!`, 'en', 'excited'], [pick(PRAISE_JA), 'ja', 'excited']);
+          const ok = await seq([`Pop pop pop! You found all the ${target} balloons!`, 'en', 'excited']);
           if (ok) setTimeout(playground, 300);
         } else { hush(); say(`${target}! ${pick(['Pop!', 'Yay!', 'Again!', 'Nice!'])}`, 'en', 'excited'); }
       } else {
@@ -746,7 +841,7 @@ function balloons() {
 
 // ---- Write it: finger tracing with a generous check ----
 function trace(count = 0, letters) {
-  letters = letters || shuffle(knownLetters().slice()).slice(0, 2);
+  letters = letters || [...new Set([...shuffle(focusLetters()).slice(0, 1), ...shuffle(knownLetters().slice())])].slice(0, 2);
   const L = letters[count];
   if (!L) return playground();
   const size = Math.max(220, Math.round(Math.min(innerWidth - 32, innerHeight * 0.58, 520)));
@@ -785,7 +880,7 @@ function trace(count = 0, letters) {
     if (covered >= 0.6 && outside / Math.max(pts, 1) < 0.35) {
       finished = true; sfx.yay(); confetti(); markCorrect('letters', 'write' + L);
       logPlay('write', `Write ${L}`, lifts <= 2 ? 0 : lifts <= 4 ? 1 : 2, `${lifts} strokes`);
-      const ok = await seq([`You wrote ${L}! ${pick(['Beautiful!', 'Wow!', 'Super writing!'])}`, 'en', 'excited'], [pick(PRAISE_JA), 'ja', 'excited']);
+      const ok = await seq([`You wrote ${L}! ${pick(['Beautiful!', 'Wow!', 'Super writing!'])}`, 'en', 'excited']);
       if (ok) setTimeout(() => trace(count + 1, letters), 300);
     } else if (lifts % 3 === 0) {
       hush(); say(covered < 0.6 ? `Keep going! Color in all of ${L}!` : `Try to stay inside the ${L}!`, 'en', 'calm');
@@ -805,10 +900,10 @@ function abcExplorer() {
   app.querySelectorAll('.key').forEach(k => k.onclick = () => {
     const it = item(k.dataset.l); sfx.boing(); logTap('abc', it.L);
     const o = document.createElement('div'); o.className = 'overlay';
-    o.innerHTML = `<div class="big-letter boing">${it.L}</div>${letterArt(it)}<div class="word">${it.en}<span class="ja">${it.ja}</span></div><div class="say"></div><div class="muted">tap to close / とじる</div>`;
+    o.innerHTML = `<div class="big-letter boing">${it.L}</div>${letterArt(it)}<div class="word">${it.en}</div><div class="say"></div><div class="muted">tap to close</div>`;
     o.onclick = () => { hush(); sfx.whoosh(); o.remove(); };
     app.appendChild(o);
-    hush(); seq([`${it.L}!`, 'en', 'excited'], [`${it.L} says ${it.snd}!`, 'en', 'slow'], [forLine(it), 'en', 'sing'], [it.ja, 'ja']);
+    hush(); seq([`${it.L}!`, 'en', 'excited'], [`${it.L} says ${it.snd}!`, 'en', 'slow'], [forLine(it), 'en', 'sing']);
   });
   seq(['Tap a letter!', 'en', 'excited']);
 }
@@ -840,10 +935,11 @@ function numExplorer() {
 // ---- First sound: which picture starts with this letter? (plan §4-2 Sound Play) ----
 function firstSound(rounds, round = 0, last = '') {
   const lv = lvl('sound');
-  const pool = (lv === 3 ? ABC : knownLetters()).filter(L => L !== 'X' && L !== last);   // X is "fox" — doesn't start with X
+  const fl = focusLetters().filter(L => L !== 'X' && L !== last);
+  const pool = (fl.length && Math.random() < 0.5 ? fl : lv === 3 ? ABC : knownLetters()).filter(L => L !== 'X' && L !== last);   // X is "fox" — doesn't start with X
   const it = item(pick(pool));
   // Never put two pictures with the same first sound side by side (C cat / K key).
-  const others = shuffle(ABC.filter(c => c !== 'X' && WORDS[c][3] !== it.snd)).slice(0, lv).map(item);   // 2, 3 or 4 pictures
+  const others = shuffle(ABC.filter(c => c !== 'X' && startKey(c) !== startKey(it.L))).slice(0, lv).map(item);   // 2, 3 or 4 pictures
   const opts = shuffle([it, ...others]);
   const art = o => o.emoji === 'TOSHI' ? '🐶' : o.emoji;
   let misses = 0, finished = false;
@@ -856,7 +952,7 @@ function firstSound(rounds, round = 0, last = '') {
     const o = item(b.dataset.l);
     if (o.L === it.L) {
       finished = true; b.classList.add('good'); celebrate(); logPlay('sound', `Starts with ${it.L} → ${it.en}`, misses);
-      const ok = await seq([`Yes! ${it.snd}... ${it.en}!`, 'en', 'excited'], [it.ja, 'ja']);
+      const ok = await seq([`Yes! ${it.snd}... ${it.en}!`, 'en', 'excited']);
       if (ok) setTimeout(() => round + 1 < rounds ? firstSound(rounds, round + 1, it.L) : playground(), 300);
     } else {
       misses++; b.classList.add('dim', 'shake'); sfx.soft(); react('think');
@@ -899,7 +995,7 @@ function puzzle(rounds, round = 0) {
         if (placed === letters.length) {
           finished = true; celebrate();
           logPlay('puzzle', `Spell ${useName ? 'own name' : word}`, misses === 0 ? 0 : misses <= 2 ? 1 : 2, `${misses} wrong taps`);
-          const ok = await seq([letters.join('... ') + '!', 'en', 'sing'], [`${spoken}! ${praise()}`, 'en', 'excited'], ...(ja ? [[ja, 'ja']] : []));
+          const ok = await seq([letters.join('... ') + '!', 'en', 'sing'], [`${spoken}! ${praise()}`, 'en', 'excited']);
           if (ok) setTimeout(() => round + 1 < rounds ? puzzle(rounds, round + 1) : playground(), 300);
         } else { await say(t.c + '!', 'en', 'excited'); }
       } else {
@@ -1004,7 +1100,7 @@ function parentPanel(day) {
   playing = false;
   const days = [...new Set([today(), ...state.log.map(e => e.d)])].sort().reverse().slice(0, 7);
   if (!days.includes(day)) day = today();
-  const shown = ORDER.filter((L, i) => state.letters[L] || state.letters['write' + L] || i < 5);
+  const shown = ORDER.filter((L, i) => state.focus.includes(L) || state.letters[L] || state.letters['write' + L] || i < 5);
   const rowsL = shown.map(L => {
     const r = state.letters[L], w = state.letters['write' + L]; const d = r?.days.length || 0;
     return `<tr><td><b>${L}</b></td><td>${d}/${MASTERY_DAYS} days ${d >= MASTERY_DAYS ? '✅' : ''}</td><td class="muted">${r ? `${r.misses} misses / ${r.tries} tries` : '—'}${w ? ' · wrote ✏️' : ''}</td></tr>`;
@@ -1023,6 +1119,8 @@ function parentPanel(day) {
     <b>Daily play limit</b> <span class="muted">(today: ${Math.round((state.secs[today()] || 0) / 60)} min)</span><div>
       ${[10, 20, 30, 45].map(m => `<button class="btn lim ${state.limit === m ? 'on' : ''}" data-m="${m}">${m} min</button>`).join('')}
       <button class="btn" id="plus">+10 min today</button></div><br>
+    <b>Letters to practice</b> <span class="muted">(tap to add or remove; they get their own game and come up first in the lesson)</span>
+    <div>${ABC.map(L => `<button class="btn lvbtn focusbtn ${state.focus.includes(L) ? 'on' : ''}" data-l="${L}">${L}</button>`).join('')}</div><br>
     <b>Letters</b><table>${rowsL}</table>
     <b>Numbers</b><table>${rowsN}</table>
     <b>Last 7 days</b><div class="muted">${last7}</div><br>
@@ -1036,7 +1134,7 @@ function parentPanel(day) {
     <button class="btn" id="clearphoto">Use drawn Toshi</button>
     <button class="btn" id="reset">Reset progress</button>
     <button class="btn" id="back">Close</button>
-    <p class="muted">All data stays on this device. Together-mode tip: ask "What else starts with ${(ORDER.find(L => !mastered('letters', L)) || 'D')}?"</p>
+    <p class="muted">All data stays on this device. Together-mode tip: ask "What else starts with ${(focusLetters()[0] || ORDER.find(L => !mastered('letters', L)) || 'D')}?"</p>
   </div>`);
   app.querySelectorAll('.daybtn').forEach(b => b.onclick = () => parentPanel(b.dataset.day));
   app.querySelectorAll('.lvbtn').forEach(b => b.onclick = () => {
@@ -1044,6 +1142,7 @@ function parentPanel(day) {
     L.lv = Math.max(1, Math.min(LEVEL_MAX[g], lvl(g) + +b.dataset.d)); L.run = L.hard = 0; save(); parentPanel(day);
   });
   app.querySelectorAll('.lim').forEach(b => b.onclick = () => { state.limit = +b.dataset.m; save(); parentPanel(day); });
+  app.querySelectorAll('.focusbtn').forEach(b => b.onclick = () => { const L = b.dataset.l; state.focus = state.focus.includes(L) ? state.focus.filter(x => x !== L) : [...state.focus, L].sort(); save(); parentPanel(day); });
   $('#plus').onclick = () => { state.secs[today()] = Math.max(0, (state.secs[today()] || 0) - 600); save(); parentPanel(); };
   $('#photo').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
