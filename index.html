@@ -186,6 +186,28 @@
   .side .pile { gap: 2px; }
   .side .cnt { font-size: min(9vw, 48px); }
 
+  /* ---- school-goal games ---- */
+  .shp { width: 100%; height: 100%; display: block; }
+  .pat { display: flex; flex-wrap: wrap; justify-content: center; gap: min(2vw, 12px); font-size: min(11vw, 64px); max-width: 860px; }
+  .patq { background: var(--accent); border-radius: 18px; min-width: 1.4em; font-weight: 800; }
+  .namecard { font-size: min(10vw, 56px); min-width: min(76vw, 440px); }
+  .row.stack { flex-direction: column; align-items: center; }
+  .row.lineup { flex-wrap: nowrap; gap: min(2vw, 14px); }
+  .btn.choice.ln { width: min(16vw, 120px); height: min(16vw, 120px); min-width: 0; min-height: 0; padding: 0; font-size: min(11vw, 68px); }
+  .path { display: grid; grid-template-columns: repeat(10, 1fr); gap: min(1vw, 8px); width: 100%; max-width: 820px; }
+  .cell { aspect-ratio: 1; border-radius: 12px; background: var(--card); box-shadow: 0 3px 0 #E8D9C2; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: min(3.6vw, 28px); }
+  .cell.got { background: #FFF0B8; }
+  .cell.next { background: var(--accent); }
+  .btn.choice.nm { font-size: min(9vw, 50px); }
+  .sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; font-size: min(10vw, 56px); }
+  .objs { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  .objs.gone { opacity: .25; text-decoration: line-through; }
+  .op { font-size: min(12vw, 64px); }
+  .frame i.on.gone { opacity: .25; }
+  .apples.many { gap: min(1.6vw, 10px); max-width: 860px; }
+  .apples.many .apple { width: min(14vw, 84px); height: min(14vw, 84px); font-size: min(9vw, 52px); border-radius: 16px; }
+  .apples.many .apple .tag { font-size: 18px; top: 1px; right: 5px; }
+
   /* ---- parents ---- */
   .panel .daybtn { min-height: 40px; padding: 6px 10px; }
   .panel td.lv { white-space: nowrap; }
@@ -242,7 +264,7 @@ const MASTERY_DAYS = 3;   // correct on 3 separate days = mastered
 const KEY = 'abc123-v1';
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
-const state = Object.assign({ letters: {}, numbers: {}, sessions: {}, secs: {}, lessonDone: {}, levels: {}, log: [], photo: null, name: '', limit: 20, focus: ['E', 'H', 'I', 'J'] }, load());
+const state = Object.assign({ letters: {}, numbers: {}, sessions: {}, secs: {}, lessonDone: {}, levels: {}, log: [], photo: null, name: '', limit: 20, focus: ['E', 'H', 'I', 'J'], lastName: '' }, load());
 // The child's name lives only on the device (set in the parent panel) — never in the published code.
 const kid = () => state.name || 'friend';
 const buildOrder = () => { const own = [...new Set(state.name.toUpperCase().replace(/[^A-Z]/g, '').split(''))]; return [...own, ...BASE_ORDER.filter(L => !own.includes(L))]; };
@@ -259,13 +281,15 @@ if ('storage' in navigator && navigator.storage.persist) navigator.storage.persi
 
 // ================= levels + play log (parents only — the child never sees levels or scores) =================
 // 3 first-try rounds in a row → up one level; 2 rounds in a row that needed help → down one (plan §4-5).
-const LEVEL_MAX = { find: 3, count: 4, feed: 3, look: 3, walk: 2, pop: 3, sound: 3, puzzle: 3, match: 3, more: 3 };
-const lvl = g => Math.min(state.levels[g]?.lv || 1, LEVEL_MAX[g] || 1);
+const LEVEL_MAX = { find: 3, count: 6, feed: 3, look: 3, walk: 2, pop: 3, sound: 3, puzzle: 3, match: 3, more: 3, write: 3, shapes: 3, pattern: 3, bigsmall: 3, hear: 3, name: 3, line: 3, chart: 6, blast: 3, ten: 4 };
+// Where a game starts when it hasn't been played yet. The school already rates "more / less" as solid.
+const START_LV = { more: 2 };
+const lvl = g => Math.min(state.levels[g]?.lv || START_LV[g] || 1, LEVEL_MAX[g] || 1);
 const clock = () => new Date().toTimeString().slice(0, 5);
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 // misses: 0 = first try, 1 = second try, 2+ = needed help (the answer was shown).
 function logPlay(g, q, misses, note) {
-  const L = state.levels[g] || (state.levels[g] = { lv: 1, run: 0, hard: 0 });
+  const L = state.levels[g] || (state.levels[g] = { lv: START_LV[g] || 1, run: 0, hard: 0 });
   const lv = lvl(g); let ch = '';
   if (LEVEL_MAX[g]) {
     if (misses === 0) { L.hard = 0; if (++L.run >= 3 && L.lv < LEVEL_MAX[g]) { L.lv++; L.run = 0; ch = 'up'; } }
@@ -500,12 +524,13 @@ function findIt(it, next, pool) {
 }
 
 function choose() {
+  const goal = LESSON_GOALS[dayNum() % LESSON_GOALS.length];
   render(`${toshi('small')}<div class="row">
-      <button class="tile" id="count" style="width:min(40vw,240px)"><span class="emoji">🍎</span>How many?<small>いくつ？</small></button>
+      <button class="tile" id="count" style="width:min(40vw,240px)"><span class="emoji">${goal.emoji}</span>${goal.en}</button>
       <button class="tile yellow" id="walk" style="width:min(40vw,240px)"><span class="emoji">🐾</span>Toshi's walk<small>おさんぽ</small></button>
     </div><div class="say"></div>`, { ear: () => ask() });
   const ask = () => seq(['What do you want to play?', 'en', 'excited']);
-  $('#count').onclick = () => { sfx.tap(); howMany(2, bridge); };
+  $('#count').onclick = () => { sfx.tap(); goal.run(); };
   $('#walk').onclick = () => { sfx.tap(); walk(10, bridge); };
   ask();
 }
@@ -522,6 +547,7 @@ function bridge() {
 }
 
 function mission() {
+  if (dayNum() % 2) return homeTask();
   const t = lesson.target;
   render(`${toshi()}<div class="word">🏠 🔎 ${t.L}?</div><div class="say"></div><button class="btn go" id="next">🐾</button>`, { ear: () => run() });
   const run = () => seq([`Secret mission! Find something at home that starts with ${t.L}... like ${t.en}!`, 'en', 'excited']);
@@ -542,6 +568,18 @@ function lessonDone() {
 // ================= playground (free play after the lesson) =================
 const GAMES = [
   { id: 'focus', emoji: '🎯', get en() { return focusLetters().join(' '); }, ja: '', run: () => focusGame() },
+  { id: 'all',   emoji: '🧸', en: 'All games', ja: '', run: () => playground(false, true) },
+  { id: 'shapes', emoji: '🔷', en: 'Shapes', ja: '', run: () => shapeGame() },
+  { id: 'pattern', emoji: '🍒', en: 'What comes next?', ja: '', run: () => patternGame() },
+  { id: 'line',  emoji: '🚩', en: 'First, second', ja: '', run: () => lineUp() },
+  { id: 'bigsmall', emoji: '🅰️', en: 'Big and small', ja: '', run: () => bigSmall() },
+  { id: 'hear',  emoji: '🎧', en: 'Hear it', ja: '', run: () => hearIt() },
+  { id: 'name',  emoji: '🏷️', en: 'My name', ja: '', run: () => nameGame() },
+  { id: 'wname', emoji: '🖍️', en: 'Write my name', ja: '', run: () => writeName() },
+  { id: 'wnum',  emoji: '📝', en: 'Write numbers', ja: 'すうじをかく', run: () => writeNumbers() },
+  { id: 'chart', emoji: '💯', en: 'Keep counting', ja: 'かぞえよう', run: () => numberPath() },
+  { id: 'blast', emoji: '🚀', en: 'Blast off', ja: 'カウントダウン', run: () => blastOff() },
+  { id: 'ten',   emoji: '🔟', en: 'Make 10', ja: 'あわせて', run: () => makeTen() },
   { id: 'abc',   emoji: '🔤', en: 'ABC',          ja: '', run: () => abcExplorer() },
   { id: 'pop',   emoji: '🎈', en: 'Pop!',         ja: '',     run: () => balloons() },
   { id: 'write', emoji: '✏️', en: 'Write',        ja: '', run: () => trace() },
@@ -556,9 +594,9 @@ const GAMES = [
   { id: 'walk',  emoji: '🐾', en: "Toshi's walk", ja: 'おさんぽ',     run: () => walk(lvl('walk') === 2 ? 20 : 10, playground) },
   { id: '123',   emoji: '🔢', en: '123',          ja: 'すうじ',       run: () => numExplorer() },
 ];
-function playground(greet) {
+function playground(greet, all) {
   if (overLimit()) return sleepy();
-  render(`${toshi('small')}<div class="grid">${GAMES.filter(g => g.id !== 'focus' || focusLetters().length).map((g, i) =>
+  render(`${toshi('small')}<div class="grid">${listGames(all).map((g, i) =>
       `<button class="tile ${i % 3 === 1 ? 'yellow' : ''}" data-g="${g.id}"><span class="emoji">${g.emoji}</span>${g.en}${g.ja ? `<small>${g.ja}</small>` : ''}</button>`).join('')}
     </div><div class="say"></div>`, { ear: () => ask(), petToshi: true });
   const ask = () => seq([greet ? `Welcome back, ${kid()}! What do you want to play?` : 'What do you want to play next?', 'en', 'excited']);
@@ -667,12 +705,12 @@ function findRound(rounds) {
 
 // ---- How many? (touch-count, then the cardinal question) ----
 function howMany(rounds, done, round = 0, last = 0) {
-  const max = [3, 5, 8, 10][lvl('count') - 1];
+  const max = [3, 5, 8, 10, 15, 20][lvl('count') - 1];
   let n = 1 + rand(max); if (n === last) n = n % max + 1;
   if (lesson) lesson.number = n;
   const thing = pick(['🍎', '🐟', '🚚', '⚽', '🦆', '🍪']);
   let counted = 0;
-  render(`<div class="say"></div><div class="apples">${Array.from({ length: n }, () => `<button class="apple">${thing}</button>`).join('')}</div>`,
+  render(`<div class="say"></div><div class="apples ${n > 10 ? 'many' : ''}">${Array.from({ length: n }, () => `<button class="apple">${thing}</button>`).join('')}</div>`,
     { ear: () => ask(), home: !lesson });
   const ask = () => seq(['Touch each one and count!', 'en', 'excited']);
   app.querySelectorAll('.apple').forEach(a => a.onclick = async () => {
@@ -682,9 +720,9 @@ function howMany(rounds, done, round = 0, last = 0) {
     if (counted === n) { await wait(250); cardinal(); }
   });
   function cardinal() {
-    const opts = shuffle([n, ...shuffle(Array.from({ length: max }, (_, k) => k + 1).filter(x => x !== n)).slice(0, 2)]);
+    const opts = shuffle([n, ...shuffle((max > 10 ? range(Math.max(1, n - 3), Math.min(max, n + 3)) : range(1, max)).filter(x => x !== n)).slice(0, 2)]);
     let misses = 0, finished = false;
-    render(`${toshi('small')}<div class="apples">${`<div class="apple counted">${thing}</div>`.repeat(n)}</div>
+    render(`${toshi('small')}<div class="apples ${n > 10 ? 'many' : ''}">${`<div class="apple counted">${thing}</div>`.repeat(n)}</div>
       <div class="row">${opts.map(x => `<button class="btn choice" data-n="${x}">${x}</button>`).join('')}</div>
       <div class="say"></div>`, { ear: () => q(), home: !lesson });
     const q = () => seq(['So... how many?', 'en', 'excited']);
@@ -844,6 +882,8 @@ function trace(count = 0, letters) {
   letters = letters || [...new Set([...shuffle(focusLetters()).slice(0, 1), ...shuffle(knownLetters().slice())])].slice(0, 2);
   const L = letters[count];
   if (!L) return playground();
+  if (STROKES[L]) return guidedTrace(count, letters);
+  const spk = L === L.toUpperCase() ? L : 'little ' + L.toUpperCase();
   const size = Math.max(220, Math.round(Math.min(innerWidth - 32, innerHeight * 0.58, 520)));
   render(`<div class="say"></div><div class="trace-wrap"><canvas id="cv"></canvas></div>
     <div class="row"><button class="btn" id="clr" style="font-size:40px">🧽</button></div>`, { ear: () => ask(), home: true });
@@ -880,15 +920,15 @@ function trace(count = 0, letters) {
     if (covered >= 0.6 && outside / Math.max(pts, 1) < 0.35) {
       finished = true; sfx.yay(); confetti(); markCorrect('letters', 'write' + L);
       logPlay('write', `Write ${L}`, lifts <= 2 ? 0 : lifts <= 4 ? 1 : 2, `${lifts} strokes`);
-      const ok = await seq([`You wrote ${L}! ${pick(['Beautiful!', 'Wow!', 'Super writing!'])}`, 'en', 'excited']);
+      const ok = await seq([`You wrote ${spk}! ${pick(['Beautiful!', 'Wow!', 'Super writing!'])}`, 'en', 'excited']);
       if (ok) setTimeout(() => trace(count + 1, letters), 300);
     } else if (lifts % 3 === 0) {
-      hush(); say(covered < 0.6 ? `Keep going! Color in all of ${L}!` : `Try to stay inside the ${L}!`, 'en', 'calm');
+      hush(); say(covered < 0.6 ? `Keep going! Color in all of ${spk}!` : `Try to stay inside the ${spk}!`, 'en', 'calm');
     }
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   $('#clr').onclick = () => { sfx.whoosh(); guide(); ic.clearRect(0, 0, size, size); pts = outside = 0; };
-  const ask = () => seq([`Let's write ${L}! Trace the yellow ${L} with your finger.`, 'en', 'excited']);
+  const ask = () => seq([`Let's write ${spk}! Trace the yellow letter with your finger.`, 'en', 'excited']);
   ask();
 }
 
@@ -1070,6 +1110,373 @@ function moreLess(rounds, round = 0) {
   ask();
 }
 
+// ================= v0.5: games built from the school's progress sheet =================
+const TENS_EN = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const TENS_JA = ['', '', 'にじゅう', 'さんじゅう', 'よんじゅう', 'ごじゅう', 'ろくじゅう', 'ななじゅう', 'はちじゅう', 'きゅうじゅう'];
+const enNum = n => n <= 20 ? EN_NUM[n] : n < 100 ? TENS_EN[Math.floor(n / 10)] + (n % 10 ? '-' + EN_NUM[n % 10] : '') : 'one hundred' + (n > 100 ? ' ' + enNum(n - 100) : '');
+const jaNum = n => n <= 20 ? JA_NUM[n] : n < 100 ? TENS_JA[Math.floor(n / 10)] + (n % 10 ? JA_NUM[n % 10] : '') : 'ひゃく' + (n > 100 ? jaNum(n - 100) : '');
+const everyRound = (n, fn, done) => { let i = 0; const next = () => i++ < n ? fn(next) : done(); next(); };
+const dayNum = () => Math.floor(Date.parse(today()) / 864e5);
+
+// One "tap the right one" round: no buzzer, the answer glows after two misses (plan §4-5).
+function quiz({ game, log, top = '', options, answer, html, cls = 'choice', rowCls = '', ask, right, wrong, onRight, done }) {
+  let misses = 0, finished = false;
+  render(`${top}<div class="row ${rowCls}">${options.map((o, i) => `<button class="btn ${cls}" data-i="${i}">${html(o)}</button>`).join('')}</div><div class="say"></div>`,
+    { ear: () => seq(...ask), home: !lesson });
+  app.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
+    if (finished || b.classList.contains('dim')) return;
+    const o = options[+b.dataset.i];
+    if (o === answer) {
+      finished = true; b.classList.add('good'); celebrate(); if (onRight) onRight();
+      logPlay(game, log, Math.min(misses, 2));
+      const ok = await seq(...right);
+      if (ok) setTimeout(done, 300);
+    } else {
+      misses++; b.classList.add('dim', 'shake'); sfx.soft(); react('think');
+      if (misses >= 2) app.querySelector(`[data-i="${options.indexOf(answer)}"]`).classList.add('glow');
+      hush(); await seq(...wrong(o));
+    }
+  });
+  seq(...ask);
+}
+
+// ---- Shapes ----
+const SHAPES = [
+  ['circle', '<circle cx="50" cy="50" r="40"/>'],
+  ['square', '<rect x="14" y="14" width="72" height="72"/>'],
+  ['triangle', '<polygon points="50,10 92,88 8,88"/>'],
+  ['star', '<polygon points="50,6 61,38 95,38 67,58 78,92 50,72 22,92 33,58 5,38 39,38"/>'],
+  ['heart', '<path d="M50 88 C10 58 6 34 18 22 C30 10 46 16 50 30 C54 16 70 10 82 22 C94 34 90 58 50 88Z"/>'],
+  ['rectangle', '<rect x="5" y="26" width="90" height="48"/>'],
+  ['oval', '<ellipse cx="50" cy="50" rx="44" ry="28"/>'],
+  ['diamond', '<polygon points="50,6 82,50 50,94 18,50"/>'],
+  ['pentagon', '<polygon points="50,8 92,40 76,90 24,90 8,40"/>'],
+  ['hexagon', '<polygon points="28,12 72,12 94,50 72,88 28,88 6,50"/>'],
+];
+const SHAPE_COLORS = ['#FFC93C', '#FF8FA3', '#8FD3FF', '#9BE59B', '#C9A7FF', '#FFB36B'];
+const shapeSVG = (s, color) => `<svg class="shp" viewBox="0 0 100 100"><g fill="${color}" stroke="#3B2A1A" stroke-width="3" stroke-linejoin="round">${s[1]}</g></svg>`;
+const aAn = w => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
+function shapeGame(n = 4, done = playground) {
+  let last = '';
+  everyRound(n, next => {
+    const lv = lvl('shapes'), pool = SHAPES.slice(0, [5, 8, 10][lv - 1]);
+    const target = pick(pool.filter(s => s[0] !== last)); last = target[0];
+    const options = shuffle([target, ...shuffle(pool.filter(s => s !== target)).slice(0, lv === 1 ? 2 : 3)]);
+    const colors = new Map(options.map(o => [o, pick(SHAPE_COLORS)]));
+    quiz({ game: 'shapes', log: `Find ${target[0]}`, top: toshi('small'), options, answer: target, html: o => shapeSVG(o, colors.get(o)),
+      ask: [[`Where is the ${target[0]}?`, 'en', 'excited']],
+      right: [[`Yes! That's the ${target[0]}! ${praise()}`, 'en', 'excited']],
+      wrong: o => [[`That's ${aAn(o[0])}. Let's find the ${target[0]}!`, 'en', 'calm']], done: next });
+  }, done);
+}
+
+// ---- Patterns: what comes next? Level 1 = AB, 2 = AAB / ABB / AABB, 3 = ABC ----
+const PAT_ITEMS = ['🍎', '🐟', '⚽', '🦆', '🍪', '🦴', '🚚', '🌙', '🐸', '🍇'];
+function patternGame(n = 3, done = playground) {
+  everyRound(n, next => {
+    const lv = lvl('pattern');
+    const core = lv === 1 ? [0, 1] : lv === 2 ? pick([[0, 0, 1], [0, 1, 1], [0, 0, 1, 1]]) : [0, 1, 2];
+    const items = shuffle(PAT_ITEMS.slice()).slice(0, 4);
+    const len = core.length * 2 + rand(core.length);
+    const shown = Array.from({ length: len }, (_, i) => items[core[i % core.length]]);
+    const answer = items[core[len % core.length]];
+    const used = [...new Set(core)].map(k => items[k]);
+    const options = shuffle(lv === 1 ? used : [...used, items[3]]);
+    quiz({ game: 'pattern', log: `Pattern ${core.map(k => 'ABC'[k]).join('')}`, options, answer, html: o => o,
+      top: `<div class="pat">${shown.map(s => `<span>${s}</span>`).join('')}<span class="patq" id="patq">?</span></div>`,
+      onRight: () => { $('#patq').textContent = answer; },
+      ask: [['What comes next?', 'en', 'excited']],
+      right: [['Yes! The pattern keeps going!', 'en', 'excited']],
+      wrong: () => [["Let's look at the pattern again!", 'en', 'calm']], done: next });
+  }, done);
+}
+
+// ---- Big and small: match capitals and lowercase. Look-alikes first, b/d/p/q last (plan §4-3) ----
+const LOW_GROUPS = ['COSUVWXZK', 'AEFGHIJLMNRTY', 'BDPQ'];
+function bigSmall(n = 4, done = playground) {
+  let last = '';
+  everyRound(n, next => {
+    const lv = lvl('bigsmall'), pool = LOW_GROUPS.slice(0, lv).join('').split('').filter(c => c !== last);
+    const L = pick(pool); last = L;
+    const clash = c => c === L || (L === 'I' && c === 'L') || (L === 'L' && c === 'I');   // capital I and little l look the same
+    const near = 'BDPQ'.includes(L) ? 'BDPQ'.split('').filter(c => !clash(c)) : [];
+    const options = [...new Set([...shuffle(near), ...shuffle(pool.filter(c => !clash(c)))])].slice(0, 2);
+    options.push(L); shuffle(options);
+    const up = rand(2) === 0, shownGlyph = up ? L : L.toLowerCase();
+    quiz({ game: 'bigsmall', log: up ? `${L} → ${L.toLowerCase()}` : `${L.toLowerCase()} → ${L}`, options, answer: L, html: o => up ? o.toLowerCase() : o,
+      top: `<div class="big-letter" style="font-size:min(22vw,130px);padding:6px 34px 12px">${shownGlyph}</div>`,
+      ask: [[up ? `This is big ${L}. Where is little ${L}?` : `This is little ${L}. Where is big ${L}?`, 'en', 'excited']],
+      right: [[`Yes! Big ${L}, little ${L}! ${praise()}`, 'en', 'excited']],
+      wrong: o => [[`That one is ${up ? 'little' : 'big'} ${o}. Look again!`, 'en', 'calm']], done: next });
+  }, done);
+}
+
+// ---- Hear it: hear a sound, find the letter ----
+function hearIt(n = 4, done = playground) {
+  let last = '';
+  everyRound(n, next => {
+    const lv = lvl('hear'), base = lv === 3 ? ABC : [...new Set([...knownLetters(), ...focusLetters()])];
+    const it = item(pick(base.filter(L => L !== last))); last = it.L;
+    const others = shuffle(ABC.filter(c => c !== it.L && startKey(c) !== startKey(it.L) && !('AO'.includes(c) && 'AO'.includes(it.L)))).slice(0, lv);
+    const options = shuffle([it.L, ...others]);
+    quiz({ game: 'hear', log: `Sound of ${it.L}`, top: `<div class="emoji">👂</div>`, options, answer: it.L, html: o => o,
+      ask: [[`Listen! ${it.snd}... ${it.snd}. Which letter says ${it.snd}?`, 'en', 'excited']],
+      right: [[`Yes! ${it.L} says ${it.snd}! ${forLine(it)}`, 'en', 'excited']],
+      wrong: o => [[`That's ${o}. ${o} says ${WORDS[o][3]}. Listen: ${it.snd}.`, 'en', 'calm']], done: next });
+  }, done);
+}
+
+// ---- My name: spot it in print. The name is set on the device and never appears in the published code. ----
+const capName = s => s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : '';
+const firstName = () => capName((state.name || '').trim().split(/\s+/)[0] || '');
+function scramble(s) {
+  const rest = s.slice(1).split('');
+  for (let t = 0; t < 10; t++) { const x = s[0] + shuffle(rest).join(''); if (x !== s) return x; }
+  return s + 'a';
+}
+const OTHER_NAMES = ['Max', 'Anna', 'Leo', 'Mia', 'Noah', 'Emma', 'Sam', 'Lily', 'Owen', 'Ruby'];
+function nameGame(n = 3, done = playground) {
+  const first = firstName(), last = capName((state.lastName || '').trim());
+  if (!first) return done();
+  everyRound(n, next => {
+    let lv = lvl('name'); if (lv === 3 && !last) lv = 2;
+    const own = lv === 3 ? `${first} ${last}` : first;
+    const decoys = lv === 1 ? shuffle(OTHER_NAMES.filter(x => x.toLowerCase() !== first.toLowerCase())).slice(0, 2)
+      : lv === 2 ? [scramble(first), scramble(first)] : [`${scramble(first)} ${last}`, `${first} ${scramble(last)}`];
+    const options = shuffle([...new Set([own, ...decoys])]);
+    quiz({ game: 'name', log: lv === 3 ? 'Find full name' : 'Find first name', top: toshi('small'), options, answer: own, html: o => esc(o), cls: 'namecard', rowCls: 'stack',
+      ask: [[lv === 3 ? `Where is your whole name, ${kid()}?` : `Where is your name, ${kid()}?`, 'en', 'excited']],
+      right: [[`Yes! That's your name! ${first.toUpperCase().split('').join('... ')}!`, 'en', 'excited']],
+      wrong: () => [["That's a different word. Look at each letter!", 'en', 'calm']], done: next });
+  }, done);
+}
+
+// ---- First, second, third ----
+const LINE_UP = [['🐶', 'dog'], ['🐱', 'cat'], ['🐰', 'rabbit'], ['🦆', 'duck'], ['🐷', 'pig'], ['🦁', 'lion'], ['🐸', 'frog']];
+const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth'];
+function lineUp(n = 3, done = playground) {
+  let lastK = -1;
+  everyRound(n, next => {
+    const lv = lvl('line'), line = shuffle(LINE_UP.slice()).slice(0, lv === 1 ? 3 : 5);
+    let k = rand([2, 3, 5][lv - 1]); if (k === lastK) k = (k + 1) % [2, 3, 5][lv - 1]; lastK = k;
+    quiz({ game: 'line', log: `Who is ${ORDINAL[k]}`, top: `<div class="word">🚩 ➡️</div>`, options: line, answer: line[k], html: o => o[0], cls: 'choice ln', rowCls: 'lineup',
+      ask: [[`Who is ${ORDINAL[k]} in line?`, 'en', 'excited']],
+      right: [[`Yes! The ${line[k][1]} is ${ORDINAL[k]}!`, 'en', 'excited']],
+      wrong: o => [[`The ${o[1]} is ${ORDINAL[line.indexOf(o)]}. Start at the flag!`, 'en', 'calm']], done: next });
+  }, done);
+}
+
+// ---- Count on, skip count and count back: fill in a row of numbers, choosing the next one each time ----
+function pathRun({ game, cells, prefill, log, intro, done }) {
+  const by = cells[1] - cells[0];
+  let at = prefill, misses = 0, stepMiss = 0, finished = false;
+  render(`${toshi('small')}<div class="path">${cells.map((n, i) => `<div class="cell ${i < prefill ? 'got' : i === prefill ? 'next' : ''}" data-i="${i}">${i < prefill ? n : i === prefill ? '?' : ''}</div>`).join('')}</div>
+    <div class="row" id="nums"></div><div class="say"></div>`, { ear: () => seq(['What comes next?', 'en', 'excited']), home: !lesson });
+  const offer = () => {
+    const t = cells[at], near = shuffle([by, 2 * by, -by]).map(d => t + d).filter(x => x >= 0).slice(0, 2);
+    $('#nums').innerHTML = shuffle([t, ...near]).map(x => `<button class="btn choice sm nm" data-n="${x}">${x}</button>`).join('');
+    app.querySelectorAll('#nums .btn').forEach(b => b.onclick = async () => {
+      if (finished || b.classList.contains('dim')) return;
+      const x = +b.dataset.n;
+      if (x !== cells[at]) {
+        misses++; stepMiss++; b.classList.add('dim', 'shake'); sfx.soft(); react('think');
+        if (stepMiss >= 2) app.querySelector(`#nums [data-n="${cells[at]}"]`).classList.add('glow');
+        hush(); say(`That's ${enNum(x)}. What comes next?`, 'en', 'calm');
+        return;
+      }
+      const c = app.querySelector(`.cell[data-i="${at}"]`); c.textContent = x; c.classList.remove('next'); c.classList.add('got', 'boing');
+      at++; stepMiss = 0; sfx.count((at % 11) + 1);
+      if (at < cells.length) { const nx = app.querySelector(`.cell[data-i="${at}"]`); nx.textContent = '?'; nx.classList.add('next'); offer(); hush(); say(enNum(x) + '!', 'en', 'sing'); return; }
+      finished = true; $('#nums').innerHTML = ''; confetti(); sfx.yay(); logPlay(game, log, misses === 0 ? 0 : misses <= 2 ? 1 : 2, `${misses} wrong taps`);
+      hush();
+      const ok = await seq([enNum(x) + '! You did it!', 'en', 'excited'], [jaNum(x) + '！', 'ja', 'excited']);
+      if (ok) setTimeout(done, 400);
+    });
+  };
+  offer();
+  seq([intro, 'en', 'excited'], ['What comes next?', 'en', 'excited']);
+}
+const stepList = (a, b, s) => Array.from({ length: Math.floor((b - a) / s) + 1 }, (_, i) => a + i * s);
+function numberPath(done = playground) {
+  const lv = lvl('chart');
+  const run = (cells, prefill, log, intro) => pathRun({ game: 'chart', cells, prefill, log, intro, done });
+  if (lv === 2) return run(stepList(10, 100, 10), 2, 'By 10s to 100', "Let's count by tens!");
+  if (lv === 4) return run(stepList(5, 50, 5), 2, 'By 5s to 50', "Let's count by fives!");
+  if (lv === 5) return run(stepList(2, 20, 2), 2, 'By 2s to 20', "Let's count by twos!");
+  const s = lv === 1 ? 1 : lv === 3 ? pick([21, 31, 41]) : pick([61, 71, 81, 91, 101]);
+  run(stepList(s, s + 19, 1), 10, `Count ${s + 10} to ${s + 19}`, `Let's keep counting from ${enNum(s + 9)}!`);
+}
+function blastOff(done = playground) {
+  const lv = lvl('blast'), top = lv === 1 ? 10 : lv === 2 ? 20 : pick([50, 80, 120]);
+  const cells = stepList(0, lv === 1 ? 9 : 19, 1).map(i => top - i);
+  pathRun({ game: 'blast', cells, prefill: lv === 1 ? 3 : 10, log: `Count back from ${top}`, intro: "Rocket time! Let's count backwards!", done });
+}
+
+// ---- Make 10: put together, take away, build ten, break ten apart — always with objects to look at ----
+function makeTen(n = 3, done = playground) {
+  everyRound(n, next => {
+    const lv = lvl('ten'), thing = pick(['🦴', '🍎', '🐟', '🍪']);
+    const objs = (k, cls = '') => `<span class="objs ${cls}">${`<span>${thing}</span>`.repeat(k)}</span>`;
+    const frame = (on, gone = 0) => `<div class="frame">${Array.from({ length: 10 }, (_, c) => `<i class="${c < on ? 'on' : ''} ${c >= on - gone && c < on ? 'gone' : ''}"></i>`).join('')}</div>`;
+    let ans, pic, eq, ask, say2;
+    if (lv === 1) { const a = 1 + rand(3), b = 1 + rand(5 - a); ans = a + b; pic = `${objs(a)}<b class="op">+</b>${objs(b)}`; eq = `${a} + ${b} = `;
+      ask = `${EN_NUM[a]} and ${EN_NUM[b]}. How many altogether?`; say2 = `${EN_NUM[a]} and ${EN_NUM[b]} makes ${EN_NUM[ans]}!`; }
+    else if (lv === 2) { const a = 3 + rand(3), b = 1 + rand(a - 1); ans = a - b; pic = objs(ans) + objs(b, 'gone'); eq = `${a} − ${b} = `;
+      ask = `${EN_NUM[a]}. Take away ${EN_NUM[b]}. How many are left?`; say2 = `${EN_NUM[a]} take away ${EN_NUM[b]} is ${EN_NUM[ans]}!`; }
+    else if (lv === 3) { const k = 1 + rand(9); ans = 10 - k; pic = frame(k); eq = `${k} + ? = 10`;
+      ask = `Here is ${EN_NUM[k]}. How many more to make ten?`; say2 = `${EN_NUM[k]} and ${EN_NUM[ans]} makes ten!`; }
+    else { const k = 1 + rand(9); ans = 10 - k; pic = frame(10, k); eq = `10 − ${k} = `;
+      ask = `Ten. Take away ${EN_NUM[k]}. How many are left?`; say2 = `Ten take away ${EN_NUM[k]} is ${EN_NUM[ans]}!`; }
+    const options = shuffle([ans, ...shuffle(range(Math.max(0, ans - 2), ans + 2).filter(x => x !== ans)).slice(0, 2)]);
+    quiz({ game: 'ten', log: eq.includes('?') ? eq : eq + ans, options, answer: ans, html: o => o,
+      top: `<div class="sum">${pic}</div><div class="word" id="eq">${eq}${eq.includes('?') ? '' : '?'}</div>`,
+      onRight: () => { $('#eq').textContent = eq.includes('?') ? eq.replace('?', ans) : eq + ans; },
+      ask: [[ask, 'en', 'excited']], right: [[say2, 'en', 'excited'], [jaNum(ans) + '！', 'ja', 'excited']],
+      wrong: () => [["Let's count them together!", 'en', 'calm']], done: next });
+  }, done);
+}
+
+// ---- Write with the right strokes: start dot, arrow, one stroke at a time. Coordinates are a 100×100 box. ----
+const STROKES = {
+  A: ['M50 12 L22 88', 'M50 12 L78 88', 'M32 60 L68 60'], B: ['M28 12 L28 88', 'M28 12 Q72 10 72 30 Q72 50 28 50', 'M28 50 Q80 48 80 69 Q80 90 28 88'],
+  C: ['M76 26 C62 6 24 8 24 50 C24 92 62 94 76 74'], D: ['M28 12 L28 88', 'M28 12 C90 10 90 90 28 88'],
+  E: ['M28 12 L28 88', 'M28 12 L74 12', 'M28 50 L66 50', 'M28 88 L74 88'], F: ['M28 12 L28 88', 'M28 12 L74 12', 'M28 50 L66 50'],
+  G: ['M76 26 C62 6 24 8 24 50 C24 92 66 94 76 72 L76 54 L54 54'], H: ['M26 12 L26 88', 'M74 12 L74 88', 'M26 50 L74 50'],
+  I: ['M50 12 L50 88', 'M32 12 L68 12', 'M32 88 L68 88'], J: ['M62 12 L62 68 C62 94 26 94 24 70'],
+  K: ['M30 12 L30 88', 'M72 12 L30 52', 'M30 52 L74 88'], L: ['M30 12 L30 88 L74 88'],
+  M: ['M22 12 L22 88', 'M22 12 L50 62 L78 12 L78 88'], N: ['M26 12 L26 88', 'M26 12 L74 88 L74 12'],
+  O: ['M50 12 C8 12 8 88 50 88 C92 88 92 12 50 12'], P: ['M28 12 L28 88', 'M28 12 C84 10 84 54 28 52'],
+  Q: ['M50 12 C8 12 8 88 50 88 C92 88 92 12 50 12', 'M58 66 L80 90'], R: ['M28 12 L28 88', 'M28 12 C84 10 84 54 28 52', 'M46 52 L76 88'],
+  S: ['M74 24 C62 6 26 8 26 30 C26 56 76 44 76 70 C76 94 36 94 24 74'], T: ['M22 12 L78 12', 'M50 12 L50 88'],
+  U: ['M26 12 L26 62 C26 96 74 96 74 62 L74 12'], V: ['M22 12 L50 88 L78 12'], W: ['M14 12 L32 88 L50 30 L68 88 L86 12'],
+  X: ['M24 12 L76 88', 'M76 12 L24 88'], Y: ['M24 12 L50 50', 'M76 12 L50 50 L50 88'], Z: ['M24 12 L76 12 L24 88 L76 88'],
+  0: ['M50 12 C16 12 16 88 50 88 C84 88 84 12 50 12'], 1: ['M36 28 L52 12 L52 88'], 2: ['M26 30 C28 6 74 6 74 32 C74 52 36 66 24 88 L78 88'],
+  3: ['M28 20 C44 4 76 10 72 30 C70 46 56 50 46 50 C62 50 78 56 76 72 C74 94 38 94 24 78'], 4: ['M60 12 L22 62 L80 62', 'M60 12 L60 88'],
+  5: ['M34 12 L30 46 C50 34 78 42 76 64 C74 92 38 94 26 78', 'M34 12 L72 12'], 6: ['M68 14 C40 18 24 44 26 66 C28 94 74 94 74 66 C74 42 34 44 27 62'],
+  7: ['M24 12 L76 12 L42 88'], 8: ['M70 26 C66 6 30 8 30 28 C30 54 76 46 76 70 C76 96 24 96 24 70 C24 46 70 52 70 26'], 9: ['M72 30 C70 6 26 8 28 30 C30 52 68 50 72 30 L72 88'],
+};
+function samplePath(d, size) {
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d);
+  const len = p.getTotalLength(), n = Math.max(8, Math.round(len / 3));
+  return Array.from({ length: n + 1 }, (_, i) => { const q = p.getPointAtLength(len * i / n); return [q.x * size / 100, q.y * size / 100]; });
+}
+function guidedTrace(count, letters) {
+  const L = letters[count], lv = lvl('write'), label = /\d/.test(L) ? EN_NUM[+L] : L;
+  const size = Math.max(220, Math.round(Math.min(innerWidth - 32, innerHeight * 0.58, 520)));
+  render(`<div class="say"></div><div class="trace-wrap"><canvas id="cv"></canvas></div>
+    <div class="row"><button class="btn" id="clr" style="font-size:40px">🧽</button></div>`, { ear: () => ask(), home: true });
+  const cv = $('#cv'), dpr = window.devicePixelRatio || 1;
+  cv.width = cv.height = size * dpr; cv.style.width = cv.style.height = size + 'px';
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const paths = STROKES[L].map(d => samplePath(d, size)), shapes = STROKES[L].map(d => new Path2D(d));
+  const tol = size * (lv === 3 ? 0.14 : 0.12);
+  let cur = 0, idx = 0, drawing = false, live = [], fails = 0, stepFails = 0, finished = false, startHint = false, demoAt = null;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const strokeOne = (i, color, width, dots) => { ctx.save(); ctx.scale(size / 100, size / 100); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dots ? [0.5, 11] : []); ctx.stroke(shapes[i]); ctx.restore(); };
+  const paint = () => {
+    ctx.clearRect(0, 0, size, size);
+    paths.forEach((_, i) => { if (i < cur) strokeOne(i, '#1A1A1A', 9); else if (lv === 1) strokeOne(i, '#FFE59A', 11); else if (lv === 2) strokeOne(i, '#D9B24A', 6, true); });
+    if (live.length > 1) { ctx.strokeStyle = '#1A1A1A'; ctx.lineWidth = size * 0.09; ctx.beginPath(); ctx.moveTo(...live[0]); live.forEach(p => ctx.lineTo(...p)); ctx.stroke(); }
+    if (finished || cur >= paths.length) return;
+    const P = paths[cur];
+    if (lv < 3) {   // arrow part-way along the stroke
+      const k = Math.floor(P.length * 0.45), a = P[k], b = P[Math.min(k + 2, P.length - 1)], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), r = size * 0.05;
+      ctx.fillStyle = '#E07A00'; ctx.beginPath(); ctx.moveTo(a[0] + Math.cos(ang) * r, a[1] + Math.sin(ang) * r);
+      ctx.lineTo(a[0] + Math.cos(ang + 2.5) * r, a[1] + Math.sin(ang + 2.5) * r); ctx.lineTo(a[0] + Math.cos(ang - 2.5) * r, a[1] + Math.sin(ang - 2.5) * r); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#3DBE7A'; ctx.beginPath(); ctx.arc(P[0][0], P[0][1], size * 0.05, 0, Math.PI * 2); ctx.fill();
+    if (demoAt) { ctx.fillStyle = '#8FD3FF'; ctx.beginPath(); ctx.arc(demoAt[0], demoAt[1], size * 0.06, 0, Math.PI * 2); ctx.fill(); }
+  };
+  const demo = () => {   // a blue dot shows how the stroke goes
+    const g = gen, P = paths[cur], t0 = performance.now();
+    const tick = now => {
+      if (g !== gen || drawing || finished) { demoAt = null; return; }
+      const f = Math.min(1, (now - t0) / 1100); demoAt = P[Math.floor(f * (P.length - 1))]; paint();
+      if (f < 1) requestAnimationFrame(tick); else { demoAt = null; paint(); }
+    };
+    requestAnimationFrame(tick);
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (finished) return; const p = pos(e);
+    if (dist(p, paths[cur][0]) > tol * 1.4) { sfx.soft(); if (!startHint) { startHint = true; hush(); say('Start at the green dot!', 'en', 'calm'); } return; }
+    drawing = true; idx = 0; live = [p]; demoAt = null; cv.setPointerCapture(e.pointerId); sfx.tap();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drawing) return; const p = pos(e), P = paths[cur]; live.push(p);
+    for (let j = Math.min(idx + 14, P.length - 1); j > idx; j--) if (dist(p, P[j]) <= tol) { idx = j; break; }   // forward only, so direction matters
+    paint();
+  });
+  const up = async () => {
+    if (!drawing) return; drawing = false; live = [];
+    if (idx < (paths[cur].length - 1) * 0.88) {
+      fails++; stepFails++; paint(); sfx.soft(); hush(); say('Follow the path from the green dot!', 'en', 'calm');
+      if (stepFails >= 2) demo();
+      return;
+    }
+    cur++; stepFails = 0; sfx.count(cur); paint();
+    if (cur < paths.length) { hush(); say(pick(['Next line!', 'Now this one!']), 'en', 'normal'); if (lv === 1) demo(); return; }
+    finished = true; sfx.yay(); confetti(); markCorrect('letters', 'write' + L);
+    logPlay('write', `Write ${L}`, fails === 0 ? 0 : fails <= 2 ? 1 : 2, `${fails} redone strokes`);
+    hush();
+    const ok = await seq([`You wrote ${label}! ${pick(['Beautiful!', 'Wow!', 'Super writing!'])}`, 'en', 'excited']);
+    if (ok) setTimeout(() => trace(count + 1, letters), 300);
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  $('#clr').onclick = () => { sfx.whoosh(); cur = 0; live = []; drawing = false; paint(); };
+  const ask = () => seq([lv === 1 ? `Let's write ${label}! Start at the green dot and follow the arrow.` : lv === 2 ? `Let's write ${label}! Follow the dots.` : `Can you write ${label}? Start at the green dot.`, 'en', 'excited']);
+  paint(); ask(); if (lv === 1) demo();
+}
+const writeNumbers = () => trace(0, shuffle('0123456789'.split('')).slice(0, 2));
+const writeName = () => trace(0, firstName().replace(/[^A-Za-z]/g, '').split(''));
+
+// ---- Which games show up today, and what the daily lesson offers ----
+const avail = g => g.id !== 'all' && (g.id !== 'focus' || focusLetters().length > 0) && (!['name', 'wname'].includes(g.id) || !!firstName());
+const PICK_SETS = { letters: ['bigsmall', 'hear', 'name', 'write', 'sound', 'wname'], numbers: ['count', 'chart', 'ten', 'blast', 'wnum'], logic: ['shapes', 'pattern', 'line'], fun: ['pop', 'walk', 'feed', 'abc', '123', 'more'] };
+function listGames(all) {
+  if (all) return GAMES.filter(avail);
+  const d = dayNum(), game = id => GAMES.find(g => g.id === id);
+  const from = (set, k) => { const a = PICK_SETS[set].filter(id => avail(game(id))); return a[(d + k) % a.length]; };
+  const ids = [...(focusLetters().length ? ['focus'] : []), from('letters', 0), from('numbers', 0), from('numbers', 1), from('logic', 0), from('fun', 0)];
+  return [...new Set(ids)].map(game).concat(game('all'));
+}
+const LESSON_GOALS = [
+  { emoji: '🔷', en: 'Shapes', run: () => shapeGame(2, bridge) },
+  { emoji: '🍎', en: 'How many?', run: () => howMany(2, bridge) },
+  { emoji: '🍒', en: 'What comes next?', run: () => patternGame(2, bridge) },
+  { emoji: '🔟', en: 'Make 10', run: () => makeTen(2, bridge) },
+];
+// Things a screen can't teach: every other day the home mission is one of these (a grown-up tip shows underneath).
+const HOME_TASKS = [
+  ['✏️', 'Secret mission! Hold a crayon with your pointer finger and thumb, and draw a big circle!', 'Pencil grip: thumb and pointer pinch, crayon resting on the middle finger. Short crayons encourage it.'],
+  ['⚖️', 'Secret mission! Hold two toys, one in each hand. Which one is heavier?', 'Comparing by weight. Ask "how do you know?"'],
+  ['🥤', 'Secret mission! Help a grown-up measure with a cup or a ruler!', 'Measuring tools: cups at the sink, ruler on toys, kitchen scale.'],
+  ['✂️', 'Secret mission! With a grown-up, snip along a line with safety scissors!', 'Scissors: straight lines first, then curves and angles. Stay with him.'],
+  ['📖', 'Secret mission! Tell a grown-up what happened first in your story, and what happened last!', 'Sequencing and retelling at read-aloud: first, next, last.'],
+  ['👋', 'Secret mission! Wave your left hand! Now stomp your right foot!', 'Left and right. Use the same hand cue each time.'],
+  ['📅', 'Secret mission! What day is it today? What day comes next?', 'Days of the week; add months later.'],
+  ['🎒', 'Secret mission! Find your name at home, on your backpack or your door!', 'Name in print. Point at the first letter together.'],
+];
+function homeTask() {
+  const [icon, line, tip] = HOME_TASKS[Math.floor(dayNum() / 2) % HOME_TASKS.length];
+  render(`${toshi()}<div class="word">🏠 ${icon}</div><div class="muted" style="max-width:520px">For grown-ups: ${tip}</div><div class="say"></div><button class="btn go" id="next">🐾</button>`, { ear: () => run() });
+  const run = () => seq([line, 'en', 'excited']);
+  $('#next').onclick = () => { sfx.tap(); lessonDone(); };
+  run();
+}
+
+// Parent view: practice against the school's goals. These are app results, not the teacher's ratings.
+const SCHOOL_GOALS = [['Shapes', ['shapes']], ['Patterns', ['pattern']], ['First, second, third', ['line']], ['Little letters', ['bigsmall']], ['Letter sounds', ['hear', 'sound']], ['Own name in print', ['name']],
+  ['Writing letters and numbers', ['write']], ['Count objects to 20', ['count']], ['Count on and skip count', ['chart']], ['Count backwards', ['blast']], ['Add, take away, make 10', ['ten']]];
+function schoolGoals() {
+  const cut = new Date(Date.now() - 14 * 864e5).toLocaleDateString('en-CA');
+  const rows = SCHOOL_GOALS.map(([label, ids]) => {
+    const e = state.log.filter(x => x.d >= cut && ids.includes(x.g) && x.m >= 0), first = e.filter(x => x.m === 0).length;
+    return `<tr><td>${label}</td><td class="lv">L${lvl(ids[0])} / ${LEVEL_MAX[ids[0]]}</td><td class="muted">${e.length ? `${e.length} rounds · ${Math.round(first / e.length * 100)}% first try` : 'not played yet'}</td></tr>`;
+  }).join('');
+  return `<b>School goals</b> <span class="muted">(last 14 days in this app; not the teacher's rating)</span><table>${rows}</table>`;
+}
+
 // ================= parent gate: hold the gear for 2 seconds =================
 function bindParentGate() {
   const g = $('#gear'); let t = null;
@@ -1121,10 +1528,12 @@ function parentPanel(day) {
       <button class="btn" id="plus">+10 min today</button></div><br>
     <b>Letters to practice</b> <span class="muted">(tap to add or remove; they get their own game and come up first in the lesson)</span>
     <div>${ABC.map(L => `<button class="btn lvbtn focusbtn ${state.focus.includes(L) ? 'on' : ''}" data-l="${L}">${L}</button>`).join('')}</div><br>
+    ${schoolGoals()}
     <b>Letters</b><table>${rowsL}</table>
     <b>Numbers</b><table>${rowsN}</table>
     <b>Last 7 days</b><div class="muted">${last7}</div><br>
     <b>Child's name</b><div><input id="kidname" value="${state.name.replace(/"/g, '&quot;')}" placeholder="name" style="font-size:18px;padding:8px;border-radius:10px;border:1px solid #E3CFAF"></div><br>
+    <b>Last name</b> <span class="muted">(for the "My name" game; stays on this device)</span><div><input id="lastname" value="${esc(state.lastName || '')}" placeholder="last name" style="font-size:18px;padding:8px;border-radius:10px;border:1px solid #E3CFAF"></div><br>
     <b>Toshi's voice</b> <span class="muted">(this device)</span><div>
       EN <select id="ven" style="font-size:16px;max-width:70%"></select> <button class="btn" id="ten">▶︎ test</button><br>
       JP <select id="vja" style="font-size:16px;max-width:70%"></select> <button class="btn" id="tja">▶︎ test</button>
@@ -1162,6 +1571,7 @@ function parentPanel(day) {
   fill($('#ven'), 'en', 'voiceEn'); fill($('#vja'), 'ja', 'voiceJa');
   $('#ten').onclick = () => { audio(); hush(); say(`Hey hey! I'm Toshi! Let's count! One, two, three!`, 'en', 'excited'); };
   $('#tja').onclick = () => { audio(); hush(); say('やあ！ぼく、トシだよ！いっしょに あそぼう！', 'ja', 'excited'); };
+  $('#lastname').onchange = e => { state.lastName = e.target.value.trim(); save(); };
   $('#kidname').onchange = e => { state.name = e.target.value.trim(); ORDER = buildOrder(); save(); };
   $('#relesson').onclick = () => { delete state.lessonDone[today()]; save(); startScreen(); };
   $('#clearphoto').onclick = () => { state.photo = null; save(); parentPanel(); };

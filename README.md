@@ -15,6 +15,13 @@ No accounts, ads, analytics or network calls. Name, photo and progress stay in t
 ## Updating
 After changing files, bump `VERSION` in `sw.js` so devices pick up the new version (open the app twice).
 
+## What's new in v0.5
+- Built from the first school progress sheet. New games: **Shapes**, **What comes next?** (patterns), **First, second**, **Big and small** (lowercase), **Hear it** (sound to letter), **My name**, **Write my name**, **Write numbers**, **Keep counting** (on to 120, by 10s, 5s, 2s), **Blast off** (count backwards), **Make 10** (add, take away, build and break apart ten).
+- **Write** now teaches stroke order for capitals and digits: green start dot, arrow, one stroke at a time, fading over 3 levels. Lowercase keeps the colour-in check.
+- **How many?** goes up to 20 objects.
+- The game screen shows today's picks (rotating by day) with an **All games** tile. The lesson offers a rotating goal game, and every other day's home mission is an off-screen skill with a grown-up tip.
+- Parent view: **School goals** table (app results only) and a last-name field.
+
 ## What's new in v0.4
 - **Practice letters** (set in the parent panel): they get their own 🎯 game (say it, tap every one, find it, picture to letter, then write), come first in the daily lesson, and appear more often in the other letter games. Wrong choices are look-alike capitals.
 - Letter activities are English only. Number activities stay bilingual.
